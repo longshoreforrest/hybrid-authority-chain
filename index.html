@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Shared material</title>
+<style>
+:root{--bg:#f6f4ee;--card:#fff;--ink:#151821;--ink2:#3a3f4d;--mut:#6b7080;--line:#dedad0;--gov:#0d7a6b}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:920px;margin:0 auto;padding:48px 20px 64px}
+h1{font:600 34px/1.15 Georgia,"Times New Roman",serif;margin:0 0 8px}
+.sub{font:400 19px/1.4 Georgia,serif;color:var(--ink2);margin:0 0 10px}
+.note{color:var(--mut);font-size:14px;margin:0 0 28px}
+h2{font:600 13px/1 ui-monospace,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);margin:30px 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
+a.card{display:block;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;color:inherit;text-decoration:none}
+a.card:hover,a.card:focus{border-color:var(--gov);outline:none}
+.card b{display:block;font:600 18px/1.25 Georgia,serif;margin-bottom:6px}
+.card p{margin:0;color:var(--ink2);font-size:14.5px}
+.card small{display:block;margin-top:10px;color:var(--mut);font-size:12.5px}
+#msg{max-width:620px;margin:18vh auto 0;padding:0 20px;text-align:center;color:var(--ink2)}
+#view{position:fixed;inset:0;display:none;flex-direction:column;background:#0a0d16}
+#bar{display:flex;gap:10px;align-items:center;padding:8px 12px;background:#151821;color:#eef0f6;font-size:14px}
+#bar a,#bar button{color:#eef0f6;background:#2a3350;border:0;border-radius:8px;padding:7px 12px;font:inherit;text-decoration:none;cursor:pointer}
+#bar span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#frame{flex:1;border:0;width:100%;background:#fff}
+</style></head><body>
+<div id="msg">Opening…</div>
+<main id="home" hidden></main>
+<div id="view"><div id="bar"><button id="back">← All material</button><span id="vt"></span><a id="tab" target="_blank" rel="noopener">Open in new tab</a><a id="dl">Download</a></div><iframe id="frame" title="Document"></iframe></div>
+<script>
+(function(){
+  var $=function(i){return document.getElementById(i)}, key=null, man=null, urls={};
+  function params(){var o={};location.hash.replace(/^#/,'').split('&').forEach(function(p){var i=p.indexOf('=');if(i>0)o[p.slice(0,i)]=decodeURIComponent(p.slice(i+1))});return o}
+  function b64u(s){s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';var b=atob(s),a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a}
+  function fail(t){$('home').hidden=true;$('view').style.display='none';$('msg').style.display='block';$('msg').textContent=t}
+  function get(path){return fetch(path,{cache:'no-cache'}).then(function(r){if(!r.ok)throw new Error('fetch');return r.arrayBuffer()}).then(function(buf){return crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(buf,0,12)},key,new Uint8Array(buf,12))})}
+  function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+  function home(){
+    var k=params().k, h='<h1>'+esc(man.title)+'</h1><p class="sub">'+esc(man.subtitle)+'</p><p class="note">'+esc(man.note)+' Updated '+esc(man.generated)+'.</p>', g=null;
+    man.items.forEach(function(it){
+      if(it.group!==g){ if(g!==null)h+='</div>'; g=it.group; h+='<h2>'+esc(g)+'</h2><div class="grid">' }
+      h+='<a class="card" href="#k='+encodeURIComponent(k)+'&d='+it.id+'"><b>'+esc(it.title)+'</b><p>'+esc(it.desc)+'</p><small>'+(it.mime==='application/pdf'?'PDF':'Slides')+' · '+(it.size/1048576).toFixed(1)+' MB · '+esc(it.modified)+'</small></a>';
+    });
+    $('home').innerHTML=h+'</div>'; $('msg').style.display='none'; $('view').style.display='none'; $('home').hidden=false; $('frame').removeAttribute('src'); document.title=man.title;
+  }
+  function open(id){
+    var it=man.items.filter(function(x){return x.id===id})[0]; if(!it) return home();
+    $('home').hidden=true; $('msg').style.display='block'; $('msg').textContent='Opening '+it.title+'…';
+    var p=urls[id]?Promise.resolve(urls[id]):get(it.blob).then(function(buf){return urls[id]=URL.createObjectURL(new Blob([buf],{type:it.mime+(it.mime==='text/html'?';charset=utf-8':'')}))});
+    p.then(function(u){ $('msg').style.display='none'; $('vt').textContent=it.title; $('tab').href=u; $('dl').href=u; $('dl').setAttribute('download',it.id+(it.mime==='application/pdf'?'.pdf':'.html')); $('frame').src=u; $('view').style.display='flex'; document.title=it.title; setTimeout(function(){try{$('frame').focus()}catch(e){}},300) })
+     .catch(function(){fail('This document could not be opened.')});
+  }
+  function route(){ var d=params().d; if(d) open(d); else home() }
+  function start(){
+    var k=params().k;
+    if(!k) return fail('This page opens only with the full link, which carries the key. Ask the sender for the link.');
+    if(!window.crypto||!crypto.subtle) return fail('This browser cannot open the material (no Web Crypto). Use a current browser over https.');
+    var raw; try{raw=b64u(k)}catch(e){return fail('The key in the link is damaged. Ask the sender for the link again.')}
+    crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']).then(function(ck){key=ck;return get('m.bin')}).then(function(buf){man=JSON.parse(new TextDecoder().decode(buf));route()})
+      .catch(function(){fail('The key in the link does not fit. Check that the whole link was copied.')});
+  }
+  $('back').onclick=function(){location.hash='k='+encodeURIComponent(params().k)};
+  addEventListener('hashchange',function(){ if(man) route(); else start() });
+  start();
+})();
+</script></body></html>
