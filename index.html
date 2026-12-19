@@ -17,6 +17,7 @@ a.card{display:block;background:var(--card);border:1px solid var(--line);border-
 a.card:hover,a.card:focus{border-color:var(--gov);outline:none}
 .card b{display:block;font:600 18px/1.25 Georgia,serif;margin-bottom:6px}
 .card p{margin:0;color:var(--ink2);font-size:14.5px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 6px}.tabs a{padding:8px 16px;border:1px solid var(--line);border-radius:999px;color:var(--ink2);text-decoration:none;font-size:15px}.tabs a.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}.tnote{color:var(--ink2);font-size:14.5px;margin:10px 0 0}
 .card small{display:block;margin-top:10px;color:var(--mut);font-size:12.5px}
 #msg{max-width:620px;margin:18vh auto 0;padding:0 20px;text-align:center;color:var(--ink2)}
 #view{position:fixed;inset:0;display:none;flex-direction:column;background:#0a0d16}
@@ -27,27 +28,37 @@ a.card:hover,a.card:focus{border-color:var(--gov);outline:none}
 #pdf{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;background:#3a3d44;display:none;padding:8px 0 40px}
 #pdf .pg{margin:0 auto 8px;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.4);position:relative}
 #pdf canvas{display:block;width:100%;height:100%}
+#keyf[hidden]{display:none}#keyf{margin:18px auto 0;padding:0 20px;display:flex;gap:8px;max-width:520px}#keyf input{flex:1;min-width:0;font:inherit;padding:9px 11px;border:1px solid var(--line);border-radius:8px}#keyf button{font:inherit;padding:9px 14px;border:0;border-radius:8px;background:var(--gov);color:#fff;cursor:pointer}
+#aud{display:none;margin:40px auto;width:min(640px,92%)}
 #pn{flex:none;color:#c3c9d8;font-variant-numeric:tabular-nums}
 @media (max-width:640px){#bar{gap:6px;padding:6px 8px;font-size:13px}#tab{display:none}#bar a,#bar button{padding:7px 9px}}
 </style></head><body>
-<div id="msg">Opening…</div>
+<div id="msg">Opening…</div><form id="keyf" hidden><input id="keyi" type="password" autocomplete="off" aria-label="key"><button>OK</button></form>
 <main id="home" hidden></main>
-<div id="view"><div id="bar"><button id="back">← All material</button><span id="vt"></span><span id="pn"></span><a id="tab" target="_blank" rel="noopener">Open in new tab</a><a id="dl">Download</a></div><iframe id="frame" title="Document"></iframe><div id="pdf"></div></div>
+<div id="view"><div id="bar"><button id="back">← All material</button><span id="vt"></span><span id="pn"></span><a id="tab" target="_blank" rel="noopener">Open in new tab</a><a id="dl">Download</a></div><iframe id="frame" title="Document"></iframe><div id="pdf"></div><audio id="aud" controls preload="metadata"></audio></div>
 <script>
 (function(){
-  var $=function(i){return document.getElementById(i)}, key=null, man=null, urls={}, bufs={}, pdfjs=null, cur=null;
+  var UI={"lang":"en","pageTitle":"Shared material","opening":"Opening…","openingItem":"Opening ","back":"← All material","newTab":"Open in new tab","download":"Download","updated":" Updated ","pdf":"PDF","slides":"Slides","kb":"KB","cannotOpen":"This document could not be opened.","noKey":"This page opens only with the full link, which carries the key. Ask the sender for the link.","noCrypto":"This browser cannot open the material (no Web Crypto). Use a current browser over https.","damaged":"The key in the link is damaged. Ask the sender for the link again.","wrongKey":"The key in the link does not fit. Check that the whole link was copied."};
+  var $=function(i){return document.getElementById(i)}, curTab=null, key=null, man=null, urls={}, bufs={}, pdfjs=null, cur=null;
   function params(){var o={};location.hash.replace(/^#/,'').split('&').forEach(function(p){var i=p.indexOf('=');if(i>0)o[p.slice(0,i)]=decodeURIComponent(p.slice(i+1))});return o}
   function b64u(s){s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';var b=atob(s),a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a}
-  function fail(t){$('home').hidden=true;$('view').style.display='none';$('msg').style.display='block';$('msg').textContent=t}
+  function fail(t,ask){$('home').hidden=true;$('view').style.display='none';$('msg').style.display='block';$('msg').textContent=t;
+    if(ask&&UI.keyPrompt){$('keyf').hidden=false;$('keyi').placeholder=UI.keyPrompt;$('keyi').value=''}}
+  $('keyf').onsubmit=function(e){e.preventDefault();var v=$('keyi').value.trim().replace(/^.*#k=/,'').split('&')[0];if(!v)return;$('keyf').hidden=true;$('msg').textContent=UI.opening;
+    if(params().k===v)start();else location.hash='k='+encodeURIComponent(v)}
   function get(path){return fetch(path,{cache:'no-cache'}).then(function(r){if(!r.ok)throw new Error('fetch');return r.arrayBuffer()}).then(function(buf){return crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(buf,0,12)},key,new Uint8Array(buf,12))})}
   function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
   function home(){
-    var k=params().k, h='<h1>'+esc(man.title)+'</h1><p class="sub">'+esc(man.subtitle)+'</p><p class="note">'+esc(man.note)+' Updated '+esc(man.generated)+'.</p>', g=null;
-    man.items.forEach(function(it){
+    var k=params().k, h='<h1>'+esc(man.title)+'</h1><p class="sub">'+esc(man.subtitle)+'</p><p class="note">'+esc(man.note)+esc(UI.updated)+esc(man.generated)+'.</p>', g=null;
+    var tl=man.tabs||[]; curTab=null;
+    if(tl.length){ curTab=params().t; if(!tl.some(function(t){return t.id===curTab})) curTab=tl[0].id;
+      h+='<nav class="tabs">'+tl.map(function(t){return '<a href="#k='+encodeURIComponent(k)+'&t='+encodeURIComponent(t.id)+'"'+(t.id===curTab?' class="on"':'')+'>'+esc(t.label)+'</a>'}).join('')+'</nav>';
+      var tn=tl.filter(function(t){return t.id===curTab})[0]; if(tn&&tn.note) h+='<p class="tnote">'+esc(tn.note)+'</p>' }
+    man.items.filter(function(it){return !curTab||it.tab===curTab}).forEach(function(it){
       if(it.group!==g){ if(g!==null)h+='</div>'; g=it.group; h+='<h2>'+esc(g)+'</h2><div class="grid">' }
-      h+='<a class="card" href="#k='+encodeURIComponent(k)+'&d='+it.id+'"><b>'+esc(it.title)+'</b><p>'+esc(it.desc)+'</p><small>'+(it.mime==='application/pdf'?'PDF':'Slides')+' · '+(it.size/1048576).toFixed(1)+' MB · '+esc(it.modified)+'</small></a>';
+      h+='<a class="card" href="#k='+encodeURIComponent(k)+'&d='+it.id+'"><b>'+esc(it.title)+'</b><p>'+esc(it.desc)+'</p><small>'+esc(it.label||(it.mime==='application/pdf'?UI.pdf:it.mime.indexOf('audio/')===0?(UI.audio||'Audio'):UI.slides))+' · '+(it.size<1048576?Math.max(1,Math.round(it.size/1024))+' '+UI.kb:(it.size/1048576).toFixed(1)+' MB')+' · '+esc(it.modified)+'</small></a>';
     });
-    $('home').innerHTML=h+'</div>'; $('msg').style.display='none'; $('view').style.display='none'; $('home').hidden=false; $('frame').removeAttribute('src'); closePdf(); document.title=man.title;
+    $('home').innerHTML=h+'</div>'; $('aud').pause(); $('msg').style.display='none'; $('view').style.display='none'; $('home').hidden=false; $('frame').removeAttribute('src'); closePdf(); document.title=man.title;
   }
   function loadPdfjs(){
     if(pdfjs) return Promise.resolve(pdfjs);
@@ -74,26 +85,61 @@ a.card:hover,a.card:focus{border-color:var(--gov);outline:none}
     });
   }
   function open(id){
-    var it=man.items.filter(function(x){return x.id===id})[0]; if(!it) return home();
-    var pdf=it.mime==='application/pdf';
-    $('home').hidden=true; $('msg').style.display='block'; $('msg').textContent='Opening '+it.title+'…';
-    var p=bufs[id]?Promise.resolve(bufs[id]):get(it.blob).then(function(buf){bufs[id]=buf;urls[id]=URL.createObjectURL(new Blob([buf],{type:it.mime+(pdf?'':';charset=utf-8')}));return buf});
-    p.then(function(buf){ var u=urls[id]; $('vt').textContent=it.title; $('tab').href=u; $('dl').href=u; $('dl').setAttribute('download',it.id+(pdf?'.pdf':'.html')); document.title=it.title;
+    var it=man.items.filter(function(x){return x.id===id})[0]; if(!it) return home(); if(it.tab) curTab=it.tab;
+    var pdf=it.mime==='application/pdf', aud=it.mime.indexOf('audio/')===0;
+    $('home').hidden=true; $('msg').style.display='block'; $('msg').textContent=UI.openingItem+it.title+'…';
+    var p=(bufs[id]?Promise.resolve(bufs[id]):get(it.blob).then(function(buf){bufs[id]=buf;return buf})).then(function(buf){
+      if(!urls[id])urls[id]=URL.createObjectURL(new Blob([buf],{type:it.mime+(pdf||aud?'':';charset=utf-8')}));
+      return it.name?prefetch().then(function(){return buf}):buf});
+    p.then(function(buf){ var u=urls[id]; $('vt').textContent=it.title; $('tab').href=u; $('dl').href=u; $('dl').setAttribute('download',it.id+(pdf?'.pdf':aud?(it.ext||'.m4a'):'.html')); $('aud').pause(); $('aud').style.display='none'; document.title=it.title;
         $('view').style.display='flex';
         if(pdf) return showPdf(buf).then(function(){ $('msg').style.display='none' });
-        closePdf(); $('frame').style.display='block'; $('frame').src=u; $('msg').style.display='none'; setTimeout(function(){try{$('frame').focus()}catch(e){}},300) })
-     .catch(function(e){console.error(e);fail('This document could not be opened.')});
+        if(aud){ closePdf(); $('frame').style.display='none'; $('frame').removeAttribute('src'); $('aud').src=u; $('aud').style.display='block'; $('msg').style.display='none'; return }
+        closePdf(); $('frame').style.display='block'; var at=params().at; $('frame').src=it.name?pageUrl(it,params().q,at):u+(at?'#'+at:''); $('msg').style.display='none'; setTimeout(function(){try{$('frame').focus()}catch(e){}},300) })
+     .catch(function(e){console.error(e);fail(UI.cannotOpen)});
   }
+  // Linked HTML documents (items with a "name"). A blob: page cannot follow relative links, so the loader
+  // keeps every named document decrypted, hands out blob: URLs for them (window.__enc.url, used by pages
+  // that build their own links) and turns clicks on relative links into loader routes. The query string a
+  // link carries is given to the page as window.__ENC_Q__ (a blob: URL has none of its own).
+  var blobs={};
+  function byName(nm){nm=(nm||'').replace(/^\.\//,'');if(nm===''||nm==='.')nm='index.html';return man.items.filter(function(x){return x.name===nm})[0]}
+  function pageUrl(it,q,hash){
+    var s=new TextDecoder().decode(bufs[it.id]), inj='<script>window.__ENC_Q__='+JSON.stringify(q||'')+'<\/script>', m=/<head[^>]*>/i.exec(s);
+    s=m?s.slice(0,m.index+m[0].length)+inj+s.slice(m.index+m[0].length):inj+s;
+    var u=URL.createObjectURL(new Blob([s],{type:'text/html;charset=utf-8'})); blobs[u]={id:it.id,q:q||''};
+    return u+(hash?'#'+hash:'');
+  }
+  window.__enc={url:function(path,q,hash){var it=byName(path);return it&&bufs[it.id]?pageUrl(it,q,hash):'about:blank'}};
+  function prefetch(){return Promise.all(man.items.filter(function(x){return x.name&&!bufs[x.id]}).map(function(x){return get(x.blob).then(function(b){bufs[x.id]=b})}))}
+  function go(id,q,at){var k=params().k;if(!id){location.hash='k='+encodeURIComponent(k)+(curTab?'&t='+encodeURIComponent(curTab):'');return}location.hash='k='+encodeURIComponent(k)+'&d='+id+(q?'&q='+encodeURIComponent(q):'')+(at?'&at='+encodeURIComponent(at):'')}
+  function wire(){
+    var d; try{d=$('frame').contentDocument}catch(e){return} if(!d||d._wired) return; d._wired=1;
+    d.addEventListener('click',function(ev){
+      var a=ev.target&&ev.target.closest?ev.target.closest('a[href]'):null; if(!a||ev.defaultPrevented) return;
+      var h=a.getAttribute('href')||''; if(!h||h.charAt(0)==='#') return;
+      var hi=h.indexOf('#'), frag=hi>=0?h.slice(hi+1):'', base=hi>=0?h.slice(0,hi):h;
+      if(/^blob:/i.test(h)){ var b=blobs[base]; if(b){ev.preventDefault();go(b.id,b.q.replace(/([?&])embed=1&?/,'$1').replace(/[?&]$/,''),frag)} return }
+      if(/^[a-z][a-z0-9+.-]*:/i.test(h)){ if(!/^javascript:/i.test(h)){ev.preventDefault();window.open(h,'_blank','noopener')} return }
+      ev.preventDefault();
+      var qi=base.indexOf('?'), path=qi>=0?base.slice(0,qi):base, q=qi>=0?base.slice(qi):'';
+      if(path.indexOf('../')===0) return go('');
+      var it=byName(path); if(!it) return go(''); go(it.id,q,frag);
+    });
+  }
+  $('frame').addEventListener('load',wire);
   function route(){ var d=params().d; if(d) open(d); else home() }
+
   function start(){
     var k=params().k;
-    if(!k) return fail('This page opens only with the full link, which carries the key. Ask the sender for the link.');
-    if(!window.crypto||!crypto.subtle) return fail('This browser cannot open the material (no Web Crypto). Use a current browser over https.');
-    var raw; try{raw=b64u(k)}catch(e){return fail('The key in the link is damaged. Ask the sender for the link again.')}
+    $('keyf').hidden=true;
+    if(!k) return fail(UI.noKey,1);
+    if(!window.crypto||!crypto.subtle) return fail(UI.noCrypto);
+    var raw; try{raw=b64u(k)}catch(e){return fail(UI.damaged,1)}
     crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']).then(function(ck){key=ck;return get('m.bin')}).then(function(buf){man=JSON.parse(new TextDecoder().decode(buf));route()})
-      .catch(function(){fail('The key in the link does not fit. Check that the whole link was copied.')});
+      .catch(function(){fail(UI.wrongKey,1)});
   }
-  $('back').onclick=function(){location.hash='k='+encodeURIComponent(params().k)};
+  $('back').onclick=function(){location.hash='k='+encodeURIComponent(params().k)+(curTab?'&t='+encodeURIComponent(curTab):'')};
   addEventListener('hashchange',function(){ if(man) route(); else start() });
   start();
 })();
