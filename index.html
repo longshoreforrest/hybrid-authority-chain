@@ -116,7 +116,7 @@ a.card:hover,a.card:focus{border-color:var(--gov);outline:none}
           if(st.io) st.io.disconnect(); st.io=new IntersectionObserver(function(es){es.forEach(function(e){ if(e.isIntersecting) draw(e.target); else drop(e.target) })},{root:box,rootMargin:'1200px 0px'});
           st.els.forEach(function(el){st.io.observe(el)}); $('zl').textContent=Math.round(st.zoom*100)+' %'; if(keep) box.scrollTop=f*box.scrollHeight; pn() }
         function curPage(){ var y=box.scrollTop+box.clientHeight/3, k=1; for(var j=0;j<n;j++){ if(st.els[j].offsetTop<=y) k=j+1; else break } return k }
-        function pn(){ if(document.activeElement!==$('pin')) $('pin').value=curPage(); $('pn').textContent='/ '+n }
+        var mt=null; function pn(){ var k=curPage(); if(document.activeElement!==$('pin')) $('pin').value=k; $('pn').textContent='/ '+n; clearTimeout(mt); mt=setTimeout(function(){ if(cur===st) mark({p:k>1?k:''}) },300) }
         function goPage(k){ k=Math.max(1,Math.min(n,k||1)); box.scrollTop=st.els[k-1].offsetTop-4 }
         function zoom(z){ st.zoom=Math.max(.5,Math.min(4,z)); layout(true) }
         for(i=1;i<=n;i++){ var d=document.createElement('div'); d.className='pg'; d.dataset.n=i; box.appendChild(d); st.els.push(d) }
@@ -194,6 +194,9 @@ a.card:hover,a.card:focus{border-color:var(--gov);outline:none}
     });
   }
   $('frame').addEventListener('load',wire);
+  // The address follows the reader: a slide deck reports its slide (postMessage {encAt}), a PDF its page, so a copied link opens the same place.
+  function mark(kv){ var q=params(), h='k='+encodeURIComponent(q.k)+'&d='+encodeURIComponent(q.d||''); if(!q.d) return; for(var x in kv) if(kv[x]) h+='&'+x+'='+encodeURIComponent(kv[x]); try{history.replaceState(null,'','#'+h)}catch(e){} }
+  addEventListener('message',function(e){ var d=e.data; if(!d||typeof d.encAt!=='string'||e.source!==$('frame').contentWindow||!/^[\w.-]{1,60}$/.test(d.encAt)) return; mark({at:d.encAt}) });
   function route(){ var d=params().d; if(d) open(d); else home() }
 
   function start(){
