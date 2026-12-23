@@ -72,7 +72,7 @@ a.card:hover,a.card:focus{border-color:var(--gov);outline:none}
     if(tl.length){ curTab=params().t; if(!tl.some(function(t){return t.id===curTab})) curTab=tl[0].id;
       h+='<nav class="tabs">'+tl.map(function(t){return '<a href="#k='+encodeURIComponent(k)+'&t='+encodeURIComponent(t.id)+'"'+(t.id===curTab?' class="on"':'')+'>'+esc(t.label)+'</a>'}).join('')+'</nav>';
       tn=tl.filter(function(t){return t.id===curTab})[0]; if(tn&&tn.note) h+='<p class="tnote">'+esc(tn.note)+'</p>' }
-    man.items.filter(function(it){return !curTab||it.tab===curTab}).forEach(function(it){
+    man.items.filter(function(it){return !it.hidden&&(!curTab||it.tab===curTab)}).forEach(function(it){
       if(it.group!==g){ if(g!==null)h+='</div>'; g=it.group; var gq=tn&&tn.groupNotes&&tn.groupNotes[g]; h+='<h2>'+esc(g)+'</h2>'+(gq?'<div class="gq">'+esc(gq)+'</div>':'')+'<div class="grid">' }
       h+='<a class="card" href="#k='+encodeURIComponent(k)+'&d='+it.id+'">'+(it.icon?'<span class="ic">'+esc(it.icon)+'</span>':'')+'<b>'+esc(it.title)+'</b><p>'+esc(it.desc)+'</p>'+(it.quip?'<span class="quip">'+esc(it.quip)+'</span>':'')+'<small>'+esc(it.label||(it.mime==='application/pdf'?UI.pdf:it.mime.indexOf('audio/')===0?(UI.audio||'Audio'):UI.slides))+(it.pages?' · '+it.pages+' '+(it.pages===1?(UI.page||'page'):(UI.pagesWord||'pages')):'')+' · '+(it.size<1048576?Math.max(1,Math.round(it.size/1024))+' '+UI.kb:(it.size/1048576).toFixed(1)+' MB')+' · '+esc(it.modified)+'</small></a>';
     });
@@ -177,8 +177,10 @@ a.card:hover,a.card:focus{border-color:var(--gov);outline:none}
     var u=URL.createObjectURL(new Blob([s],{type:'text/html;charset=utf-8'})); blobs[u]={id:it.id,q:q||''};
     return u+(hash?'#'+hash:'');
   }
-  window.__enc={url:function(path,q,hash){var it=byName(path);return it&&bufs[it.id]?pageUrl(it,q,hash):'about:blank'}};
-  function prefetch(){return Promise.all(man.items.filter(function(x){return x.name&&!bufs[x.id]}).map(function(x){return get(x.blob).then(function(b){bufs[x.id]=b})}))}
+  window.__enc={url:function(path,q,hash){var it=byName(path);return it&&bufs[it.id]?pageUrl(it,q,hash):'about:blank'},
+    media:function(nm){var it=byName(nm);if(!it)return Promise.reject(new Error('no '+nm));
+      return urls[it.id]||(urls[it.id]=get(it.blob).then(function(b){return urls[it.id]=URL.createObjectURL(new Blob([b],{type:it.mime}))},function(e){delete urls[it.id];throw e}))}};
+  function prefetch(){return Promise.all(man.items.filter(function(x){return x.name&&!x.hidden&&!bufs[x.id]}).map(function(x){return get(x.blob).then(function(b){bufs[x.id]=b})}))}
   function go(id,q,at){var k=params().k;if(!id){location.hash='k='+encodeURIComponent(k)+(curTab?'&t='+encodeURIComponent(curTab):'');return}location.hash='k='+encodeURIComponent(k)+'&d='+id+(q?'&q='+encodeURIComponent(q):'')+(at?'&at='+encodeURIComponent(at):'')}
   function wire(){
     var d; try{d=$('frame').contentDocument}catch(e){return} if(!d||d._wired) return; d._wired=1;
